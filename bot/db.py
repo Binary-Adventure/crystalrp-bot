@@ -79,21 +79,6 @@ CREATE TABLE IF NOT EXISTS level_roles (
     PRIMARY KEY (guild_id, level)
 );
 
-CREATE TABLE IF NOT EXISTS role_panels (
-    message_id INTEGER PRIMARY KEY,
-    guild_id INTEGER NOT NULL,
-    channel_id INTEGER NOT NULL,
-    title TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS role_panel_items (
-    message_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    label TEXT NOT NULL,
-    emoji TEXT,
-    PRIMARY KEY (message_id, role_id)
-);
-
 CREATE TABLE IF NOT EXISTS giveaways (
     message_id INTEGER PRIMARY KEY,
     guild_id INTEGER NOT NULL,
@@ -152,6 +137,78 @@ CREATE TABLE IF NOT EXISTS tickets (
     opened_at INTEGER NOT NULL,
     closed_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS automod (
+    guild_id INTEGER PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    spam_limit INTEGER NOT NULL DEFAULT 5,
+    spam_window INTEGER NOT NULL DEFAULT 5,
+    mention_limit INTEGER NOT NULL DEFAULT 5,
+    caps_min_length INTEGER NOT NULL DEFAULT 12,
+    caps_percent INTEGER NOT NULL DEFAULT 70,
+    block_invites INTEGER NOT NULL DEFAULT 1,
+    block_links INTEGER NOT NULL DEFAULT 0,
+    timeout_after INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS automod_words (
+    guild_id INTEGER NOT NULL,
+    word TEXT NOT NULL,
+    PRIMARY KEY (guild_id, word)
+);
+
+CREATE TABLE IF NOT EXISTS automod_hits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS automod_hits_user ON automod_hits (guild_id, user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS invites (
+    guild_id INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    inviter_id INTEGER NOT NULL,
+    uses INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS invite_uses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    inviter_id INTEGER NOT NULL,
+    invited_id INTEGER NOT NULL,
+    code TEXT,
+    created_at INTEGER NOT NULL,
+    left_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS invite_uses_inviter ON invite_uses (guild_id, inviter_id);
+
+CREATE TABLE IF NOT EXISTS forms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    questions TEXT NOT NULL,
+    role_id INTEGER,
+    review_channel INTEGER,
+    created_at INTEGER NOT NULL,
+    UNIQUE (guild_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    form_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    answers TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    review_message INTEGER,
+    reviewer_id INTEGER,
+    created_at INTEGER NOT NULL,
+    reviewed_at INTEGER
+);
 """
 
 
@@ -197,6 +254,10 @@ class Database:
 
     async def fetchall(self, sql: str, params: Sequence[Any] = ()) -> list[sqlite3.Row]:
         return await asyncio.to_thread(self._call, lambda c: c.execute(sql, params).fetchall())
+
+    async def insert(self, sql: str, params: Sequence[Any] = ()) -> int:
+        """Run an INSERT and return the new rowid."""
+        return await asyncio.to_thread(self._call, lambda c: c.execute(sql, params).lastrowid)
 
     # ---------- guilds and users ----------
 

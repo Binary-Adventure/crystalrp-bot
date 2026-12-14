@@ -15,10 +15,13 @@ COGS = (
     "economy",
     "casino",
     "moderation",
+    "automod",
     "logs",
     "community",
     "levels",
     "engagement",
+    "invites",
+    "applications",
     "tickets",
     "info",
 )
@@ -99,7 +102,13 @@ def main() -> None:
         config = config_module.load()
     except config_module.ConfigError as error:
         raise SystemExit(f"config error: {error}") from None
-    CommunityBot(config).run(config.token, log_handler=None)
+    try:
+        CommunityBot(config).run(config.token, log_handler=None)
+    except discord.LoginFailure as error:
+        raise SystemExit(
+            "Discord rejected the token. Reset it in the Developer Portal -> Bot -> Reset Token "
+            "and paste the Bot token, not the Client Secret."
+        ) from error
 
 
 if __name__ == "__main__":

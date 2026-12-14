@@ -44,7 +44,8 @@ def load() -> Config:
     if not token:
         raise ConfigError("DISCORD_TOKEN is empty: copy .env.example to .env and paste the bot token")
     if token.count(".") != 2:
-        raise ConfigError("DISCORD_TOKEN does not look like a bot token (expected three dot-separated parts)")
+        # Discord rejects a bad token with LoginFailure anyway; warn instead of blocking a new format.
+        logging.warning("DISCORD_TOKEN is %d characters without the usual two dots: check that it is the Bot token", len(token))
 
     min_bet = _int("CASINO_MIN_BET", 10)
     max_bet = _int("CASINO_MAX_BET", 10_000)

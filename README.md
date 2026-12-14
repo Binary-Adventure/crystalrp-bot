@@ -17,8 +17,11 @@ I ran a prefix-command bot for a GTA RP server and rebuilt it into this: slash c
 | Economy | `/balance`, `/daily`, `/work`, `/pay`, `/top`, role shop `/shop`, `/buy` |
 | Casino | `/coinflip`, `/dice`, `/slots`, `/roulette`, `/blackjack`: the bet is taken before the game, the payout is credited after |
 | Moderation | `/kick`, `/ban`, `/unban`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/clear`, `/slowmode`, `/lock`, `/unlock`, plus a mod log channel |
+| Automod | flood, mass mentions, caps, invites, links, banned words (`/automod`, `/word`); deletes the message, records the hit, optional timeout after N hits in an hour |
 | Levels | XP per message, `/rank`, `/levels`, role rewards per level |
 | Community | welcome and goodbye messages, autorole, self-assignable roles `/selfrole`, polls `/poll`, giveaways `/giveaway`, suggestions `/suggest` |
+| Invites | every join is matched to the invite that was used: `/invites`, `/invites-top`, who invited whom in the log channel |
+| Applications | `/form create` builds a form of up to five questions, `/form panel` posts one button, answers arrive in the review channel with Accept/Deny |
 | Tickets | `/ticket` opens a private thread, one button archives it |
 | Logs | joins and leaves, message edits and deletions, bulk delete, voice, role and nickname changes |
 | Service | `/help`, `/userinfo`, `/serverinfo`, `/ping`, `/setup` for channels |
@@ -59,14 +62,14 @@ Per-server setup: `/setup welcome`, `/setup goodbye`, `/setup autorole`, `/setup
 
 ```console
 $ python -m pytest -q
-.........................                                                [100%]
-27 passed in 0.62s
+.......................................                                  [100%]
+39 passed in 0.71s
 
 $ ruff check .
 All checks passed!
 ```
 
-The tests cover game math (coinflip, dice, slots, roulette, blackjack), the level curve, duration parsing, and money handling: overdraft, transfers, a concurrent-take race, the balance cap. The Discord layer (embeds, buttons, permissions) is not covered by tests; it was checked by loading every cog. A live run on a test server is still the next step, not a finished claim.
+The tests cover game math (coinflip, dice, slots, roulette, blackjack), the level curve, duration parsing, automod filters (word boundaries, letter-repeat evasion, caps ratio, spam window), form parsing, and money handling: overdraft, transfers, a concurrent-take race, the balance cap. 39 tests in total. The Discord layer (embeds, buttons, permissions) is not covered by tests; it is checked by loading every cog. A live run on a test server is still the next step, not a finished claim.
 
 ## How it works
 
@@ -147,9 +150,12 @@ If the bot role is below the member or the shop role, the command answers with a
 - `economy` — balance, daily, work, pay, top, shop, shop-add, shop-remove, buy
 - `casino` — coinflip, dice, slots, roulette, blackjack
 - `moderation` — kick, ban, unban, timeout, untimeout, warn, warnings, clear, slowmode, lock, unlock
+- `automod` — automod (status, toggle, set, block), word (add, remove, list)
 - `levels` — rank, levels, level-role, level-role-remove
 - `community` — setup (welcome, goodbye, autorole, logs, modlog, suggestions, show), selfrole
 - `engagement` — poll, giveaway, suggest, suggestion accept, suggestion deny
+- `invites` — invites, invites-top, invites-refresh
+- `applications` — form (create, delete, list, panel, pending)
 - `tickets` — ticket
 - `info` — help, userinfo, serverinfo, ping
 - `logs` — listeners only
@@ -159,7 +165,8 @@ If the bot role is below the member or the shop role, the command answers with a
 ## Known issues
 
 - The casino uses `random`, not a cryptographic RNG. It plays with virtual coins, it is not gambling.
-- There is no automoderation: the bot logs but does not punish spam or caps.
+- Automoderation is text-based only: it reads message content, so image spam, raids and DM abuse are out of scope, and a determined user can dodge a word filter.
+- Invite tracking needs the bot to keep `Manage Server`: without that permission it cannot read the invite list and reports nothing.
 - Slash commands only; prefix commands are gone.
 - One process and SQLite: fine for one or two servers, not for thousands.
 - Tickets are private threads; the bot needs a channel where it may create them.

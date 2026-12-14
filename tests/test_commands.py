@@ -6,8 +6,6 @@ This test builds the real command tree and checks every payload before a token i
 import asyncio
 from types import SimpleNamespace
 
-import discord
-
 from bot.main import COGS, CommunityBot
 
 NAME_LIMIT = 32
