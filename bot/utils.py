@@ -12,6 +12,8 @@ COLOR = 0x5865F2
 ERROR_COLOR = 0xED4245
 SUCCESS_COLOR = 0x57F287
 
+ROLE_HINT = "Роль бота должна стоять выше этой роли: Настройки сервера → Роли, перетащи роль бота наверх."
+
 THIN_SPACE = "\u202f"
 DURATION_RE = re.compile(r"(?P<value>\d+)\s*(?P<unit>s|m|h|d|ч|м|д|с)")
 DURATION_UNITS = {"s": 1, "с": 1, "m": 60, "м": 60, "h": 3600, "ч": 3600, "d": 86400, "д": 86400}

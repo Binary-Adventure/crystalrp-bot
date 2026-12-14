@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.db import MAX_BALANCE
-from bot.utils import COLOR, SUCCESS_COLOR, Paginator, embed, money, now
+from bot.utils import COLOR, ROLE_HINT, SUCCESS_COLOR, Paginator, embed, money, now
 
 DAILY_REWARD = 500
 DAILY_COOLDOWN = 24 * 3600
@@ -195,22 +195,23 @@ class Economy(commands.Cog):
             await interaction.response.send_message("У тебя уже есть эта роль.", ephemeral=True)
             return
         if interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Моя роль ниже этой, я не смогу её выдать.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать {role.mention}. {ROLE_HINT}", ephemeral=True)
             return
 
         price = int(row["price"])
+        await interaction.response.defer(ephemeral=True)
         if not await self.bot.db.take(interaction.guild_id, interaction.user.id, price, "shop:buy"):  # type: ignore[attr-defined]
-            await interaction.response.send_message("Недостаточно средств.", ephemeral=True)
+            await interaction.followup.send("Недостаточно средств.", ephemeral=True)
             return
 
         try:
             await interaction.user.add_roles(role, reason="Куплена в магазине")
         except discord.HTTPException:
             await self.bot.db.add(interaction.guild_id, interaction.user.id, price, "shop:refund")  # type: ignore[attr-defined]
-            await interaction.response.send_message("Не смог выдать роль, деньги вернул.", ephemeral=True)
+            await interaction.followup.send("Не смог выдать роль, деньги вернул.", ephemeral=True)
             return
 
-        await interaction.response.send_message(
+        await interaction.followup.send(
             embed=embed(
                 "Покупка",
                 f"{interaction.user.mention} купил {role.mention} за **{money(price, self.currency)}**",

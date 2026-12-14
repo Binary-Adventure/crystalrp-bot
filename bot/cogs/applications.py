@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from bot.utils import COLOR, ERROR_COLOR, SUCCESS_COLOR, embed, now
+from bot.utils import COLOR, ERROR_COLOR, ROLE_HINT, SUCCESS_COLOR, embed, now
 
 ANSWER_PREFIX = "app:"
 MAX_QUESTIONS = 5
@@ -18,8 +18,8 @@ MAX_QUESTION_LENGTH = 45
 class ApplicationModal(discord.ui.Modal):
     """One input per question. Labels are fixed, the questions are passed as placeholders."""
 
-    def __init__(self, form_id: int, name: str, questions: list[str]) -> None:
-        super().__init__(title=f"Анкета: {name}"[:45])
+    def __init__(self, form_id: int, name: str, questions: list[str], suggestion: bool = False) -> None:
+        super().__init__(title=f"{'Предложение' if suggestion else 'Анкета'}: {name}"[:45])
         self.form_id = form_id
         self.questions = questions
         for index, question in enumerate(questions):
@@ -65,11 +65,13 @@ class Applications(commands.Cog):
             return
 
         payload = json.dumps({"questions": questions, "answers": answers}, ensure_ascii=False)
+        await interaction.response.defer(ephemeral=True)
         application_id = await self.bot.db.insert(  # type: ignore[attr-defined]
             "INSERT INTO applications (guild_id, form_id, user_id, answers, created_at) VALUES (?, ?, ?, ?, ?)",
             (interaction.guild_id, form_id, interaction.user.id, payload, now()),
         )
-        await interaction.response.send_message("Заявка отправлена, ответ придёт в личные сообщения.", ephemeral=True)
+        noun = "Предложение" if form["kind"] == "suggestion" else "Заявка"
+        await interaction.followup.send(f"{noun} отправлено, ответ придёт в личные сообщения.", ephemeral=True)
 
         review_channel = interaction.guild.get_channel(form["review_channel"]) if form["review_channel"] else None
         if not isinstance(review_channel, discord.TextChannel):
@@ -88,7 +90,7 @@ class Applications(commands.Cog):
         )
         message = await review_channel.send(
             embed=embed(
-                f"Заявка #{application_id} · {form['name']}",
+                f"{noun} #{application_id} · {form['name']}",
                 f"От {interaction.user.mention} (`{interaction.user.id}`)\n\n" + "\n\n".join(lines),
                 color=COLOR,
             ),
@@ -106,13 +108,20 @@ class Applications(commands.Cog):
         default_permissions=discord.Permissions(manage_guild=True),
     )
 
-    @form.command(name="create", description="Создать анкету")
+    @form.command(name="create", description="Создать анкету или форму предложений")
     @app_commands.describe(
         name="Короткое имя формы",
         channel="Куда приходят заявки",
         questions="Вопросы через |, от 1 до 5",
         description="Что это за набор",
+        kind="Анкета (с ролью) или предложение (свободный текст)",
         role="Роль, которая выдаётся после принятия",
+    )
+    @app_commands.choices(
+        kind=[
+            app_commands.Choice(name="анкета", value="application"),
+            app_commands.Choice(name="предложение", value="suggestion"),
+        ]
     )
     async def form_create(
         self,
@@ -121,6 +130,7 @@ class Applications(commands.Cog):
         channel: discord.TextChannel,
         questions: str,
         description: str = "",
+        kind: app_commands.Choice[str] | None = None,
         role: discord.Role | None = None,
     ) -> None:
         parsed = self.parse_questions(questions)
@@ -133,27 +143,31 @@ class Applications(commands.Cog):
             )
             return
         if role is not None and interaction.guild and interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Моя роль ниже этой, выдать не смогу.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать {role.mention}. {ROLE_HINT}", ephemeral=True)
             return
 
+        kind_value = kind.value if kind else "application"
         await self.bot.db.execute(  # type: ignore[attr-defined]
-            "INSERT INTO forms (guild_id, name, description, questions, role_id, review_channel, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "INSERT INTO forms (guild_id, name, description, questions, kind, role_id, review_channel, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (guild_id, name) DO UPDATE SET description = excluded.description, "
-            "questions = excluded.questions, role_id = excluded.role_id, review_channel = excluded.review_channel",
+            "questions = excluded.questions, kind = excluded.kind, role_id = excluded.role_id, "
+            "review_channel = excluded.review_channel",
             (
                 interaction.guild_id,
                 name.lower(),
                 description,
                 json.dumps(parsed, ensure_ascii=False),
+                kind_value,
                 role.id if role else None,
                 channel.id,
                 now(),
             ),
         )
+        title = "Форма предложений сохранена" if kind_value == "suggestion" else "Анкета сохранена"
         await interaction.response.send_message(
             embed=embed(
-                "Анкета сохранена",
+                title,
                 f"**{name}**\nЗаявки: {channel.mention}\nРоль: {role.mention if role else 'нет'}\n"
                 f"Вопросов: {len(parsed)}\nПоказать кнопку: `/form panel {name}`",
                 color=SUCCESS_COLOR,
@@ -168,10 +182,11 @@ class Applications(commands.Cog):
         )
         await interaction.response.send_message("Анкета удалена." if removed else "Такой анкеты нет.", ephemeral=True)
 
-    @form.command(name="list", description="Список анкет")
+    @form.command(name="list", description="Список анкет и форм предложений")
     async def form_list(self, interaction: discord.Interaction) -> None:
         rows = await self.bot.db.fetchall(  # type: ignore[attr-defined]
-            "SELECT name, questions, role_id FROM forms WHERE guild_id = ? ORDER BY name", (interaction.guild_id,)
+            "SELECT name, questions, kind, role_id FROM forms WHERE guild_id = ? ORDER BY name",
+            (interaction.guild_id,),
         )
         if not rows:
             await interaction.response.send_message("Анкет ещё нет.", ephemeral=True)
@@ -180,15 +195,16 @@ class Applications(commands.Cog):
         for row in rows:
             questions = json.loads(row["questions"])
             role = interaction.guild.get_role(row["role_id"]) if row["role_id"] and interaction.guild else None
+            kind = "предложение" if row["kind"] == "suggestion" else "анкета"
             lines.append(
-                f"**{row['name']}** — вопросов {len(questions)}, роль {role.mention if role else 'нет'}"
+                f"**{row['name']}** ({kind}) — вопросов {len(questions)}, роль {role.mention if role else 'нет'}"
             )
-        await interaction.response.send_message(embed=embed("Анкеты", "\n".join(lines)), ephemeral=True)
+        await interaction.response.send_message(embed=embed("Формы", "\n".join(lines)), ephemeral=True)
 
-    @form.command(name="panel", description="Опубликовать кнопку «Заполнить анкету»")
+    @form.command(name="panel", description="Опубликовать кнопку «Заполнить анкету» или «Написать предложение»")
     async def form_panel(self, interaction: discord.Interaction, name: str, channel: discord.TextChannel | None = None) -> None:
         row = await self.bot.db.fetchone(  # type: ignore[attr-defined]
-            "SELECT id, description, questions FROM forms WHERE guild_id = ? AND name = ?",
+            "SELECT id, description, questions, kind FROM forms WHERE guild_id = ? AND name = ?",
             (interaction.guild_id, name.lower()),
         )
         if row is None:
@@ -200,10 +216,12 @@ class Applications(commands.Cog):
             await interaction.response.send_message("Нужен текстовый канал.", ephemeral=True)
             return
 
+        suggestion = row["kind"] == "suggestion"
+        await interaction.response.defer(ephemeral=True)
         view = discord.ui.View(timeout=None)
         view.add_item(
             discord.ui.Button(
-                label="Заполнить анкету",
+                label="Написать предложение" if suggestion else "Заполнить анкету",
                 style=discord.ButtonStyle.primary,
                 custom_id=f"{ANSWER_PREFIX}open:{row['id']}",
             )
@@ -211,17 +229,17 @@ class Applications(commands.Cog):
         questions = len(json.loads(row["questions"]))
         await target.send(
             embed=embed(
-                f"Анкета: {name}",
+                f"{'Ваши предложения' if suggestion else 'Анкета'}: {name}",
                 (row["description"] + "\n\n" if row["description"] else "") + f"Вопросов: {questions}",
             ),
             view=view,
         )
-        await interaction.response.send_message("Кнопка опубликована.", ephemeral=True)
+        await interaction.followup.send("Кнопка опубликована.", ephemeral=True)
 
-    @form.command(name="pending", description="Заявки на рассмотрении")
+    @form.command(name="pending", description="Заявки и предложения на рассмотрении")
     async def form_pending(self, interaction: discord.Interaction, name: str | None = None) -> None:
         sql = (
-            "SELECT a.id, a.user_id, f.name FROM applications a JOIN forms f ON f.id = a.form_id "
+            "SELECT a.id, a.user_id, f.name, f.kind FROM applications a JOIN forms f ON f.id = a.form_id "
             "WHERE a.guild_id = ? AND a.status = 'pending'"
         )
         params: list[object] = [interaction.guild_id]
@@ -232,14 +250,20 @@ class Applications(commands.Cog):
         if not rows:
             await interaction.response.send_message("Очередь пуста.", ephemeral=True)
             return
-        lines = [f"#{row['id']} · {row['name']} · <@{row['user_id']}>" for row in rows[:30]]
+        lines = [
+            f"#{row['id']} · {row['name']} ({'предложение' if row['kind'] == 'suggestion' else 'анкета'}) · "
+            f"<@{row['user_id']}>"
+            for row in rows[:30]
+        ]
         await interaction.response.send_message(embed=embed("Заявки", "\n".join(lines)), ephemeral=True)
 
     # ---------- reviewing ----------
 
     async def review(self, interaction: discord.Interaction, application_id: int, accept: bool) -> None:
         application = await self.bot.db.fetchone(  # type: ignore[attr-defined]
-            "SELECT * FROM applications WHERE id = ? AND guild_id = ?", (application_id, interaction.guild_id)
+            "SELECT a.*, f.kind, f.role_id FROM applications a JOIN forms f ON f.id = a.form_id "
+            "WHERE a.id = ? AND a.guild_id = ?",
+            (application_id, interaction.guild_id),
         )
         if application is None:
             await interaction.response.send_message("Заявка не найдена.", ephemeral=True)
@@ -248,18 +272,18 @@ class Applications(commands.Cog):
             await interaction.response.send_message("Заявка уже рассмотрена.", ephemeral=True)
             return
 
+        suggestion = application["kind"] == "suggestion"
+        noun = "Предложение" if suggestion else "Заявка"
         status = "accepted" if accept else "denied"
+        await interaction.response.defer()
         await self.bot.db.execute(  # type: ignore[attr-defined]
             "UPDATE applications SET status = ?, reviewer_id = ?, reviewed_at = ? WHERE id = ?",
             (status, interaction.user.id, now(), application_id),
         )
 
         role_text = ""
-        if accept:
-            form = await self.bot.db.fetchone(  # type: ignore[attr-defined]
-                "SELECT role_id FROM forms WHERE id = ?", (application["form_id"],)
-            )
-            role = interaction.guild.get_role(form["role_id"]) if form and form["role_id"] else None
+        if accept and not suggestion:
+            role = interaction.guild.get_role(application["role_id"]) if application["role_id"] else None
             member = interaction.guild.get_member(application["user_id"])
             if role is not None and member is not None:
                 try:
@@ -268,9 +292,9 @@ class Applications(commands.Cog):
                 except discord.HTTPException:
                     role_text = ", роль выдать не удалось"
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=embed(
-                f"Заявка #{application_id} · {status}",
+                f"{noun} #{application_id} · {'принято' if accept else 'отклонено'}",
                 f"Рассмотрел: {interaction.user.mention}{role_text}",
                 color=SUCCESS_COLOR if accept else ERROR_COLOR,
             ),
@@ -281,9 +305,10 @@ class Applications(commands.Cog):
             user = await self.bot.fetch_user(application["user_id"])
             await user.send(
                 embed=embed(
-                    "Анкета рассмотрена",
-                    f"На сервере **{interaction.guild.name}** твоя заявка "
-                    f"{'принята' if accept else 'отклонена'}.",
+                    f"{noun} рассмотрено",
+                    f"На сервере **{interaction.guild.name}** твоё "
+                    f"{'предложение' if suggestion else 'заявка'} "
+                    f"{'принято' if accept else 'отклонено'}.",
                     color=SUCCESS_COLOR if accept else ERROR_COLOR,
                 )
             )
@@ -305,13 +330,16 @@ class Applications(commands.Cog):
 
         if action == "open":
             form = await self.bot.db.fetchone(  # type: ignore[attr-defined]
-                "SELECT name, questions FROM forms WHERE id = ? AND guild_id = ?", (target, interaction.guild.id)
+                "SELECT name, questions, kind FROM forms WHERE id = ? AND guild_id = ?",
+                (target, interaction.guild.id),
             )
             if form is None:
                 await interaction.response.send_message("Анкета больше не существует.", ephemeral=True)
                 return
             await interaction.response.send_modal(
-                ApplicationModal(target, form["name"], json.loads(form["questions"]))
+                ApplicationModal(
+                    target, form["name"], json.loads(form["questions"]), form["kind"] == "suggestion"
+                )
             )
         elif action in ("accept", "deny"):
             if not interaction.user.guild_permissions.manage_guild:

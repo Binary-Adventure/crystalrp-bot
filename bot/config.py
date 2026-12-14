@@ -25,6 +25,7 @@ class Config:
     casino_min_bet: int
     casino_max_bet: int
     log_level: str
+    proxy: str | None
 
 
 def _int(name: str, default: int | None) -> int | None:
@@ -66,4 +67,5 @@ def load() -> Config:
         casino_min_bet=min_bet,
         casino_max_bet=max_bet,
         log_level=log_level,
+        proxy=os.getenv("PROXY_URL", "").strip() or None,
     )

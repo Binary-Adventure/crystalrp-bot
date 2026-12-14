@@ -50,12 +50,13 @@ class Moderation(commands.Cog):
         if problem:
             await interaction.response.send_message(problem, ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         try:
             await member.kick(reason=f"{interaction.user}: {reason}")
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
-        await interaction.response.send_message(
+        await interaction.followup.send(
             embed=embed("Кик", f"{member.mention} кикнут\nПричина: {reason}", color=SUCCESS_COLOR)
         )
         await self.modlog(interaction.guild, "Кик", f"{member} ({member.id})\nМодератор: {interaction.user}\n{reason}")  # type: ignore[arg-type]
@@ -74,12 +75,13 @@ class Moderation(commands.Cog):
         if problem:
             await interaction.response.send_message(problem, ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         try:
             await member.ban(reason=f"{interaction.user}: {reason}", delete_message_days=delete_days)
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
-        await interaction.response.send_message(
+        await interaction.followup.send(
             embed=embed("Бан", f"{member.mention} забанен\nПричина: {reason}", color=ERROR_COLOR)
         )
         await self.modlog(interaction.guild, "Бан", f"{member} ({member.id})\nМодератор: {interaction.user}\n{reason}")  # type: ignore[arg-type]
@@ -91,16 +93,17 @@ class Moderation(commands.Cog):
         if not user_id.isdigit() or interaction.guild is None:
             await interaction.response.send_message("Нужен числовой id пользователя.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         try:
             user = await self.bot.fetch_user(int(user_id))
             await interaction.guild.unban(user, reason=f"{interaction.user}: {reason}")
         except discord.NotFound:
-            await interaction.response.send_message("Такого бана нет.", ephemeral=True)
+            await interaction.followup.send("Такого бана нет.", ephemeral=True)
             return
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
-        await interaction.response.send_message(f"{user} разбанен.", ephemeral=True)
+        await interaction.followup.send(f"{user} разбанен.", ephemeral=True)
         await self.modlog(interaction.guild, "Разбан", f"{user} ({user.id})\nМодератор: {interaction.user}\n{reason}")
 
     @app_commands.command(name="timeout", description="Заглушить участника на время")
@@ -118,12 +121,13 @@ class Moderation(commands.Cog):
             await interaction.response.send_message("Формат: 30s, 10m, 2h, 3d.", ephemeral=True)
             return
         seconds = min(seconds, 28 * 86400)
+        await interaction.response.defer(ephemeral=True)
         try:
             await member.timeout(timedelta(seconds=seconds), reason=f"{interaction.user}: {reason}")
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
-        await interaction.response.send_message(
+        await interaction.followup.send(
             embed=embed(
                 "Мут", f"{member.mention} заглушён до {timestamp(discord.utils.utcnow().timestamp() + seconds)}",
                 color=MOD_COLOR,
@@ -137,12 +141,13 @@ class Moderation(commands.Cog):
     @app_commands.command(name="untimeout", description="Снять мут")
     @app_commands.default_permissions(moderate_members=True)
     async def untimeout(self, interaction: discord.Interaction, member: discord.Member) -> None:
+        await interaction.response.defer(ephemeral=True)
         try:
             await member.timeout(None, reason=str(interaction.user))
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
-        await interaction.response.send_message(f"С {member.mention} снят мут.", ephemeral=True)
+        await interaction.followup.send(f"С {member.mention} снят мут.", ephemeral=True)
         await self.modlog(interaction.guild, "Размут", f"{member} ({member.id})\nМодератор: {interaction.user}")  # type: ignore[arg-type]
 
     @app_commands.command(name="warn", description="Выдать предупреждение")
@@ -195,8 +200,9 @@ class Moderation(commands.Cog):
             await interaction.response.send_message("Только в текстовом канале.", ephemeral=True)
             return
         check = (lambda message: message.author.id == member.id) if member else None
+        await interaction.response.defer(ephemeral=True)
         deleted = await interaction.channel.purge(limit=amount, check=check)
-        await interaction.response.send_message(f"Удалено: **{len(deleted)}**.", ephemeral=True)
+        await interaction.followup.send(f"Удалено: **{len(deleted)}**.", ephemeral=True)
         await self.modlog(
             interaction.guild, "Очистка", f"{interaction.channel.mention}: {len(deleted)}\nМодератор: {interaction.user}"  # type: ignore[arg-type]
         )
@@ -220,10 +226,11 @@ class Moderation(commands.Cog):
         if not isinstance(interaction.channel, discord.TextChannel):
             await interaction.response.send_message("Только в текстовом канале.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         await interaction.channel.set_permissions(
             interaction.guild.default_role, send_messages=False, reason=str(interaction.user)
         )
-        await interaction.response.send_message("Канал закрыт.", ephemeral=True)
+        await interaction.followup.send("Канал закрыт.", ephemeral=True)
         await self.modlog(interaction.guild, "Канал закрыт", f"{interaction.channel.mention}\nМодератор: {interaction.user}")  # type: ignore[arg-type]
 
     @app_commands.command(name="unlock", description="Разрешить писать в канал")
@@ -232,10 +239,11 @@ class Moderation(commands.Cog):
         if not isinstance(interaction.channel, discord.TextChannel):
             await interaction.response.send_message("Только в текстовом канале.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         await interaction.channel.set_permissions(
             interaction.guild.default_role, send_messages=None, reason=str(interaction.user)
         )
-        await interaction.response.send_message("Канал открыт.", ephemeral=True)
+        await interaction.followup.send("Канал открыт.", ephemeral=True)
         await self.modlog(interaction.guild, "Канал открыт", f"{interaction.channel.mention}\nМодератор: {interaction.user}")  # type: ignore[arg-type]
 
 

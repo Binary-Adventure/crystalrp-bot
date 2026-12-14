@@ -191,6 +191,7 @@ CREATE TABLE IF NOT EXISTS forms (
     name TEXT NOT NULL,
     description TEXT NOT NULL,
     questions TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'application',
     role_id INTEGER,
     review_channel INTEGER,
     created_at INTEGER NOT NULL,
@@ -227,8 +228,16 @@ class Database:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        self._migrate(conn)
         conn.commit()
         return conn
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Additive changes for databases created by an older build."""
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(forms)")}
+        if "kind" not in columns:
+            conn.execute("ALTER TABLE forms ADD COLUMN kind TEXT NOT NULL DEFAULT 'application'")
 
     async def close(self) -> None:
         if self._conn is not None:

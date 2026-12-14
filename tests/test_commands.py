@@ -21,6 +21,7 @@ def payloads():
         casino_min_bet=10,
         casino_max_bet=10_000,
         log_level="INFO",
+        proxy=None,
     )
 
     async def build():

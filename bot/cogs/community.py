@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from bot.utils import SUCCESS_COLOR, embed
+from bot.utils import ROLE_HINT, SUCCESS_COLOR, embed
 
 SETTINGS = {
     "welcome_channel": "Канал приветствий",
@@ -73,7 +73,7 @@ class Community(commands.Cog):
     @setup.command(name="autorole", description="Роль, которая выдаётся новичкам")
     async def setup_autorole(self, interaction: discord.Interaction, role: discord.Role) -> None:
         if interaction.guild and interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Моя роль ниже этой, выдать не смогу.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать роль. {ROLE_HINT}", ephemeral=True)
             return
         await self.store(interaction.guild_id, {"autorole_id": role.id})  # type: ignore[arg-type]
         await self.confirm(interaction, f"Новичкам: {role.mention}")
@@ -151,7 +151,7 @@ class Community(commands.Cog):
         if interaction.guild is None:
             return
         if interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Моя роль ниже этой, выдать не смогу.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать роль. {ROLE_HINT}", ephemeral=True)
             return
         if role.is_default() or role.managed:
             await interaction.response.send_message("Эту роль выдать нельзя.", ephemeral=True)
@@ -185,9 +185,10 @@ class Community(commands.Cog):
             await interaction.response.send_message("Роль больше не существует.", ephemeral=True)
             return
         if interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Я не могу выдать эту роль.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать {role.mention}. {ROLE_HINT}", ephemeral=True)
             return
 
+        await interaction.response.defer(ephemeral=True)
         try:
             if role in member.roles:
                 await member.remove_roles(role, reason="Selfrole")
@@ -196,10 +197,10 @@ class Community(commands.Cog):
                 await member.add_roles(role, reason="Selfrole")
                 text = f"Роль {role.mention} выдана."
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось: {error}", ephemeral=True)
             return
 
-        await interaction.response.send_message(text, ephemeral=True)
+        await interaction.followup.send(text, ephemeral=True)
 
 
 async def setup(bot: commands.Bot) -> None:

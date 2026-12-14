@@ -37,12 +37,12 @@ class Automod(commands.Cog):
         return {row["word"] for row in rows}
 
     def exempt(self, message: discord.Message, config: dict) -> bool:
+        """Admins and bots are never filtered. Duck typing keeps this testable and safe on partial members."""
         author = message.author
-        if not isinstance(author, discord.Member):
+        permissions = getattr(author, "guild_permissions", None)
+        if getattr(author, "bot", False):
             return True
-        if author.bot or author.guild_permissions.manage_messages:
-            return True
-        return False
+        return bool(permissions and permissions.manage_messages)
 
     def check(self, message: discord.Message, config: dict, banned: set[str]) -> str | None:
         """Return the rule name that fired, or None. The order is by how obvious the abuse is."""

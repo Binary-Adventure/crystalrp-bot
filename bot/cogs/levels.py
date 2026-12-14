@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.levels import level_for_xp, level_progress
-from bot.utils import SUCCESS_COLOR, Paginator, embed, now
+from bot.utils import ROLE_HINT, SUCCESS_COLOR, Paginator, embed, now
 
 XP_RANGE = (5, 15)
 XP_COOLDOWN = 60
@@ -114,7 +114,7 @@ class Levels(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     async def level_role(self, interaction: discord.Interaction, level: app_commands.Range[int, 1, 200], role: discord.Role) -> None:
         if interaction.guild and interaction.guild.me.top_role <= role:
-            await interaction.response.send_message("Моя роль ниже этой.", ephemeral=True)
+            await interaction.response.send_message(f"Не смогу выдать {role.mention}. {ROLE_HINT}", ephemeral=True)
             return
         await self.bot.db.execute(  # type: ignore[attr-defined]
             "INSERT INTO level_roles (guild_id, level, role_id) VALUES (?, ?, ?) "

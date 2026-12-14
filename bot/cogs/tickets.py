@@ -29,6 +29,11 @@ class Tickets(commands.Cog):
             return
 
         try:
+            await interaction.response.defer(ephemeral=True)
+        except discord.HTTPException:
+            return
+
+        try:
             thread = await interaction.channel.create_thread(
                 name=f"ticket-{interaction.user.name}"[:100],
                 type=discord.ChannelType.private_thread,
@@ -37,7 +42,7 @@ class Tickets(commands.Cog):
             )
             await thread.add_user(interaction.user)
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Не получилось создать тикет: {error}", ephemeral=True)
+            await interaction.followup.send(f"Не получилось создать тикет: {error}", ephemeral=True)
             return
 
         view = discord.ui.View(timeout=None)
@@ -57,7 +62,7 @@ class Tickets(commands.Cog):
             "INSERT INTO tickets (channel_id, guild_id, user_id, opened_at) VALUES (?, ?, ?, ?)",
             (thread.id, interaction.guild_id, interaction.user.id, now()),
         )
-        await interaction.response.send_message(f"Тикет открыт: {thread.mention}", ephemeral=True)
+        await interaction.followup.send(f"Тикет открыт: {thread.mention}", ephemeral=True)
 
     @commands.Cog.listener()
     async def on_interaction(self, interaction: discord.Interaction) -> None:

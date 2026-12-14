@@ -37,6 +37,7 @@ class CommunityBot(commands.Bot):
             intents=intents,
             help_command=None,
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
+            proxy=config.proxy,
         )
         self.config = config
         self.db = Database(config.db_path)

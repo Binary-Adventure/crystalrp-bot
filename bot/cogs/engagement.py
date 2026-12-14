@@ -239,6 +239,7 @@ class Engagement(commands.Cog):
             )
             return
 
+        await interaction.response.defer(ephemeral=True)
         view = discord.ui.View(timeout=None)
         view.add_item(discord.ui.Button(emoji="👍", style=discord.ButtonStyle.secondary, custom_id=f"{SUGGESTION_PREFIX}up"))
         view.add_item(discord.ui.Button(emoji="👎", style=discord.ButtonStyle.secondary, custom_id=f"{SUGGESTION_PREFIX}down"))
@@ -248,7 +249,7 @@ class Engagement(commands.Cog):
             "VALUES (?, ?, ?, ?, ?, ?)",
             (message.id, interaction.guild_id, channel.id, interaction.user.id, text, now()),
         )
-        await interaction.response.send_message(f"Предложение отправлено в {channel.mention}.", ephemeral=True)
+        await interaction.followup.send(f"Предложение отправлено в {channel.mention}.", ephemeral=True)
 
     async def handle_suggestion(self, interaction: discord.Interaction, value: int) -> None:
         if interaction.message is None:

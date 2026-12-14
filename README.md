@@ -21,7 +21,7 @@ I ran a prefix-command bot for a GTA RP server and rebuilt it into this: slash c
 | Levels | XP per message, `/rank`, `/levels`, role rewards per level |
 | Community | welcome and goodbye messages, autorole, self-assignable roles `/selfrole`, polls `/poll`, giveaways `/giveaway`, suggestions `/suggest` |
 | Invites | every join through an invite link is matched to the link that was used: `/invites`, `/invites-top`, who invited whom in the log channel |
-| Applications | `/form create` builds a form of up to five questions, `/form panel` posts one button, answers arrive in the review channel with Accept/Deny |
+| Applications | `/form create` builds a form of up to five questions, `/form panel` posts one button, answers arrive in the review channel with Accept/Deny. `kind: предложение` turns the same form into an inbox for "ваши предложения" without a role |
 | Tickets | `/ticket` opens a private thread, one button archives it |
 | Logs | joins and leaves, message edits and deletions, bulk delete, voice, role and nickname changes |
 | Service | `/help`, `/userinfo`, `/serverinfo`, `/ping`, `/setup` for channels |
@@ -62,14 +62,14 @@ Per-server setup: `/setup welcome`, `/setup goodbye`, `/setup autorole`, `/setup
 
 ```console
 $ python -m pytest -q
-.......................................                                  [100%]
-39 passed in 0.71s
+..............................................                           [100%]
+46 passed in 0.77s
 
 $ ruff check .
 All checks passed!
 ```
 
-The tests cover game math (coinflip, dice, slots, roulette, blackjack), the level curve, duration parsing, automod filters (word boundaries, letter-repeat evasion, caps ratio, spam window), form parsing, and money handling: overdraft, transfers, a concurrent-take race, the balance cap. 39 tests in total. The Discord layer (embeds, buttons, permissions) is not covered by tests; it is checked by loading every cog. A live run on a test server is still the next step, not a finished claim.
+The tests cover game math (coinflip, dice, slots, roulette, blackjack), the level curve, duration parsing, automod filters (word boundaries, letter-repeat evasion, caps ratio, spam window), form parsing, and money handling: overdraft, transfers, a concurrent-take race, the balance cap. 46 tests in total. The Discord layer (embeds, buttons, permissions) is not covered by tests; it is checked by loading every cog. A live run on a test server is still the next step, not a finished claim.
 
 ## How it works
 
@@ -137,6 +137,7 @@ If the bot role is below the member or the shop role, the command answers with a
 | `DISCORD_TOKEN` | — | bot token, required |
 | `DEV_GUILD_ID` | empty | test server id for instant command sync |
 | `DB_PATH` | `data/bot.db` | SQLite file |
+| `PROXY_URL` | empty | HTTP proxy for Discord, e.g. `http://127.0.0.1:10809` where direct connections are blocked |
 | `CURRENCY` | `монеты` | currency name in texts |
 | `CASINO_MIN_BET` | `10` | minimum bet |
 | `CASINO_MAX_BET` | `10000` | maximum bet |

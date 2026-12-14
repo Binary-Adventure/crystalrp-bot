@@ -65,6 +65,15 @@ def test_transfer_to_self_is_refused(db):
     assert run(db.balance(GUILD, USER)) == 500
 
 
+def test_forms_default_to_an_application(db):
+    run(db.insert(
+        "INSERT INTO forms (guild_id, name, description, questions, created_at) VALUES (?, ?, ?, ?, ?)",
+        (GUILD, "cop", "", '["why"]', 0),
+    ))
+    row = run(db.fetchone("SELECT kind FROM forms WHERE guild_id = ? AND name = ?", (GUILD, "cop")))
+    assert row["kind"] == "application"
+
+
 def test_concurrent_takes_cannot_overdraw(db):
     run(db.add(GUILD, USER, 500, "test"))
 
