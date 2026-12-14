@@ -20,7 +20,7 @@ I ran a prefix-command bot for a GTA RP server and rebuilt it into this: slash c
 | Automod | flood, mass mentions, caps, invites, links, banned words (`/automod`, `/word`); deletes the message, records the hit, optional timeout after N hits in an hour |
 | Levels | XP per message, `/rank`, `/levels`, role rewards per level |
 | Community | welcome and goodbye messages, autorole, self-assignable roles `/selfrole`, polls `/poll`, giveaways `/giveaway`, suggestions `/suggest` |
-| Invites | every join is matched to the invite that was used: `/invites`, `/invites-top`, who invited whom in the log channel |
+| Invites | every join through an invite link is matched to the link that was used: `/invites`, `/invites-top`, who invited whom in the log channel |
 | Applications | `/form create` builds a form of up to five questions, `/form panel` posts one button, answers arrive in the review channel with Accept/Deny |
 | Tickets | `/ticket` opens a private thread, one button archives it |
 | Logs | joins and leaves, message edits and deletions, bulk delete, voice, role and nickname changes |
@@ -166,7 +166,7 @@ If the bot role is below the member or the shop role, the command answers with a
 
 - The casino uses `random`, not a cryptographic RNG. It plays with virtual coins, it is not gambling.
 - Automoderation is text-based only: it reads message content, so image spam, raids and DM abuse are out of scope, and a determined user can dodge a word filter.
-- Invite tracking needs the bot to keep `Manage Server`: without that permission it cannot read the invite list and reports nothing.
+- Invite tracking needs the bot to keep `Manage Server`: without that permission it cannot read the invite list and reports nothing. Vanity URLs and `Discord`'s own "invite a friend" joins are not attributed.
 - Slash commands only; prefix commands are gone.
 - One process and SQLite: fine for one or two servers, not for thousands.
 - Tickets are private threads; the bot needs a channel where it may create them.
