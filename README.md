@@ -1,147 +1,89 @@
 # crystalrp-bot
 
-Discord bot for RP and community servers: economy, casino, moderation, levels, logs and tickets. Slash commands, SQLite, no external services.
+A slash-command Discord bot for RP and community servers: economy with a role shop, casino, moderation and automod, levels, logs, applications and tickets; one process, SQLite, no external services.
+
+[![tests](https://github.com/Binary-Adventure/crystalrp-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/Binary-Adventure/crystalrp-bot/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3da639)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
 English · [Русский](README.ru.md)
 
-I ran a prefix-command bot for a GTA RP server and rebuilt it into this: slash commands, money in SQLite with atomic transfers, per-server settings in the database instead of hardcoded ids. The old version is gone; this is the one I would hand to another server.
+![CrystalRP bot in Discord: balance, leaderboard and a finished blackjack hand](docs/screenshot.png)
 
-![License](https://img.shields.io/github/license/Binary-Adventure/crystalrp-bot?link=https%3A%2F%2Fgithub.com%2FBinary-Adventure%2Fcrystalrp-bot%2Fblob%2Fmain%2FLICENSE)
-![Python](https://img.shields.io/badge/python-3.11%2B-blue?link=https%3A%2F%2Fgithub.com%2FBinary-Adventure%2Fcrystalrp-bot%2Fblob%2Fmain%2Frequirements.txt)
-![Tests](https://github.com/Binary-Adventure/crystalrp-bot/actions/workflows/tests.yml/badge.svg)
+## Why this exists
 
-## What it does
+I ran a prefix-command bot for a GTA RP server and rebuilt it as this one: slash commands, money in SQLite with atomic transfers, per-server settings stored in the database instead of hardcoded ids. The old version is gone; this is the one I would hand to another server.
 
-| Area | Commands |
-|---|---|
-| Economy | `/balance`, `/daily`, `/work`, `/pay`, `/top`, role shop `/shop`, `/buy` |
-| Casino | `/coinflip`, `/dice`, `/slots`, `/roulette`, `/blackjack`: the bet is taken before the game, the payout is credited after |
-| Moderation | `/kick`, `/ban`, `/unban`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/clear`, `/slowmode`, `/lock`, `/unlock`, plus a mod log channel |
-| Automod | flood, mass mentions, caps, invites, links, banned words (`/automod`, `/word`); deletes the message, records the hit, optional timeout after N hits in an hour |
-| Levels | XP per message, `/rank`, `/levels`, role rewards per level |
-| Community | welcome and goodbye messages, autorole, self-assignable roles `/selfrole`, polls `/poll`, giveaways `/giveaway`, suggestions `/suggest` |
-| Invites | every join through an invite link is matched to the link that was used: `/invites`, `/invites-top`, who invited whom in the log channel |
-| Applications | `/form create` builds a form of up to five questions, `/form panel` posts one button, answers arrive in the review channel with Accept/Deny. `kind: предложение` turns the same form into an inbox for "ваши предложения" without a role |
-| Tickets | `/ticket` opens a private thread, one button archives it |
-| Logs | joins and leaves, message edits and deletions, bulk delete, voice, role and nickname changes |
-| Service | `/help`, `/userinfo`, `/serverinfo`, `/ping`, `/setup` for channels |
+## Status
 
-Command names are English; replies and command descriptions are Russian.
+Works: 67 slash commands in 12 cogs — economy, role shop with role grant, casino, moderation with a mod log, automod (flood, mentions, caps, invites, links, banned words, optional timeout), levels with role rewards, welcome/goodbye/autorole/selfroles, polls, giveaways, suggestions, invite tracking, applications and suggestion forms (modal, review buttons, DM notice), tickets as private threads, audit logs, `/setup` and paginated `/help`.
+
+Verified in a live run on a test guild: ping, balance, daily and work, blackjack with buttons (bet taken, payout correct), poll voting, form create/panel/modal/review, suggestion form and accept, ticket open and close by button, shop add/list/buy with role grant, rank, help pagination, giveaway entry and settlement, suggest card.
+
+Not tested live: automod firing on a real non-admin member (covered by a test with a fake message), invite tracking (needs a second account), `/setup` subcommands through the UI (channels were set in the database), selfrole, autorole and level roles (the roles on the test guild sat below the bot role).
+
+Not built: music and voice features. Nothing is in progress.
+
+`python -m pytest -q` passes 46 tests and `ruff check .` is clean; CI runs both on push and pull request. Tests cover game math, the level curve, duration parsing, automod filters (word boundaries, letter-repeat evasion, caps ratio, spam window), form parsing and money handling (overdraft, transfers, a race on concurrent takes, the balance cap); the Discord layer (embeds, buttons, permissions) is checked by loading every cog and has no tests.
 
 ## Quick start
 
+Python 3.11+ and the packages in `requirements.txt` (`discord.py==2.7.1`, `python-dotenv`); network access to Discord; a bot token from the Developer Portal; no external services, SQLite is part of Python.
+
 ```bash
-# 1. code
 git clone https://github.com/Binary-Adventure/crystalrp-bot
 cd crystalrp-bot
-
-# 2. dependencies
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# 3. token
 cp .env.example .env            # Windows: copy .env.example .env
 # paste DISCORD_TOKEN from https://discord.com/developers/applications -> Bot
-# in the same portal open Bot -> Privileged Gateway Intents and enable
-# SERVER MEMBERS INTENT and MESSAGE CONTENT INTENT, or the bot will not start
-
-# 4. run
+# in Bot -> Privileged Gateway Intents enable SERVER MEMBERS INTENT and MESSAGE CONTENT INTENT, or the bot will not start
 python main.py
 ```
 
 The bot is a service and does not exit: after `logged in as ...` it keeps listening. Stop it with `Ctrl+C`.
 
-Invite it from the Developer Portal: OAuth2 → URL Generator, scopes `bot` and `applications.commands`. For the first run `Administrator` is the simple choice; the minimum permission list is below.
+Invite it from the Developer Portal: OAuth2 → URL Generator, scopes `bot` and `applications.commands`. `Administrator` is the simple choice for a first run; the permissions it actually uses are `Manage Server` (setup, invites), `Manage Roles` (shop, selfrole, autorole, level roles, accepted applications), `Kick Members`, `Ban Members`, `Moderate Members`, `Manage Messages`, `Manage Channels`, `Manage Threads`, `Create Private Threads`, `Read Message History`, `Send Messages` and `Embed Links`. If the bot role is below the member or target role, the command answers with a refusal instead of raising.
 
-Commands appear after the first sync. Global sync can take up to an hour; put a test server id into `DEV_GUILD_ID` and `main.py` syncs commands to that server instantly.
+Commands appear after the first sync. Global sync can take up to an hour; put a test server id into `DEV_GUILD_ID` and `main.py` syncs commands to that server immediately.
 
-Per-server setup: `/setup welcome`, `/setup goodbye`, `/setup autorole`, `/setup logs`, `/setup modlog`, `/setup suggestions`. `/setup show` prints what is stored.
+Server setup: `/setup welcome`, `/setup goodbye`, `/setup autorole`, `/setup logs`, `/setup modlog`, `/setup suggestions`; `/setup show` prints what is stored.
 
-## What is verified
+## Commands
 
-```console
-$ python -m pytest -q
-..............................................                           [100%]
-46 passed in 0.77s
+Command names are English; replies and command descriptions are Russian.
 
-$ ruff check .
-All checks passed!
-```
-
-The tests cover game math (coinflip, dice, slots, roulette, blackjack), the level curve, duration parsing, automod filters (word boundaries, letter-repeat evasion, caps ratio, spam window), form parsing, and money handling: overdraft, transfers, a concurrent-take race, the balance cap. 46 tests in total. The Discord layer (embeds, buttons, permissions) is not covered by tests; it is checked by loading every cog. A live run on a test server is still the next step, not a finished claim.
+- Economy — `/balance`, `/daily`, `/work`, `/pay`, `/top`, and the role shop `/shop`, `/shop-add`, `/shop-remove`, `/buy`: a bought role is granted immediately and the price is refunded if the grant fails.
+- Casino — `/coinflip`, `/dice`, `/slots`, `/roulette`, `/blackjack`. The bet is checked against `CASINO_MIN_BET`/`CASINO_MAX_BET` and taken before the game, the payout is credited after; `/blackjack` deals two cards, has hit and stand buttons, the dealer draws to 17, blackjack pays 2.5x, a win 2x, a push returns the bet, and 120 seconds of inactivity refunds it. The RNG is Python's `random`, not cryptographic: it plays with virtual coins, not gambling.
+- Moderation — `/kick`, `/ban`, `/unban`, `/timeout` (`30s`, `10m`, `2h`, `3d`), `/untimeout`, `/warn`, `/warnings`, `/clear`, `/slowmode`, `/lock`, `/unlock`, with every action copied to the mod log channel.
+- Automod — flood, mass mentions, caps, invites, links, banned words and repeated messages (`/automod status|toggle|set|block`, `/word add|remove|list`): deletes the message, records the hit in `automod_hits`, optionally times out for 10 minutes after N hits in an hour. Members with Manage Messages and bots are exempt.
+- Levels — 5 to 15 XP per message with a 60-second cooldown, `/rank`, `/levels`, `/level-role`, `/level-role-remove`.
+- Community — welcome and goodbye messages with `{user}`, `{server}` and `{count}`, autorole on join, self-assignable role buttons `/selfrole`, polls `/poll` (2 to 5 options), giveaways `/giveaway`, suggestions `/suggest` with vote buttons and `/suggestion accept|deny`.
+- Invites — every join through an invite link is matched to the link that was used: `/invites`, `/invites-top`, `/invites-refresh`, and who invited whom in the log channel. It reads the server's invite list, so it needs Manage Server; vanity URLs and Discord's own invite-a-friend joins are not attributed.
+- Applications — `/form create` builds a form of 1 to 5 questions, `/form panel` posts one button, answers open in a modal and arrive in the form's review channel with Accept/Deny buttons, and the applicant gets the decision in DMs; accepting a form of kind application grants its role, kind suggestion grants no role. `/form list`, `/form pending`, `/form delete`.
+- Tickets — `/ticket` opens a private thread (one open ticket per member), one button locks and archives it; needs Create Private Threads and Manage Threads in that channel.
+- Logs — joins and leaves, message edits and deletions, bulk delete, voice changes, role and nickname changes.
+- Service — `/help` (paginated), `/userinfo`, `/serverinfo`, `/ping`, `/setup welcome|goodbye|autorole|logs|modlog|suggestions|show`.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    U[Member] -->|slash command| D[Discord]
-    D --> C[Cog]
-    C -->|take / add / transfer| DB[(SQLite)]
-    C -->|embed, buttons| D
-    L[giveaway loop] --> DB
-```
+One process, one SQLite database with WAL. Every query runs on the thread pool through `bot/db.py`, and writes are serialized by a mutex. Money moves only through `take`, `add` and `transfer`: a withdrawal is a single `UPDATE ... WHERE balance >= ?`, so two concurrent commands cannot drive a balance negative, a transfer debits and credits in one transaction, the balance is capped at 10^12 and every movement is written to `wallet_log`.
 
-One process, one SQLite database, WAL. Every query runs on the thread pool through `bot/db.py`, writes are serialized by a mutex.
+Games live in `bot/games.py` and know nothing about Discord: the RNG is injected, so blackjack is tested with a fixed deck. Buttons on polls, giveaways, suggestions, forms, tickets and selfroles are routed by `custom_id` in `on_interaction`, so they keep working after a restart as long as the database is there. Every command error goes through one `on_app_command_error` handler and answers ephemerally instead of dying in the console. One process and one SQLite file is sized for one or two servers, not thousands.
 
-Money moves only through `take`, `add` and `transfer`. A withdrawal is a single `UPDATE ... WHERE balance >= ?`, so two concurrent commands cannot drive the balance negative; a transfer is one transaction that debits and credits together. The balance is capped at 10^12.
-
-Games live in `bot/games.py` and know nothing about Discord: the RNG is injected, so blackjack is tested with a rigged deck.
-
-Buttons on polls, giveaways, suggestions and tickets are handled by `on_interaction` by `custom_id` without registering persistent views: old buttons keep working across restarts as long as the database is there.
-
-Every command error goes through one `on_app_command_error` handler and answers ephemerally instead of dying in the console.
-
-### Database
-
-| Table | Purpose |
-|---|---|
-| `guilds` | welcome, goodbye, log, mod log, suggestion channels, autorole |
-| `users` | balance, XP, level, daily and work timestamps |
-| `shop` | role products and prices |
-| `warnings` | warnings with moderator and timestamp |
-| `wallet_log` | every money movement with amount, reason and time |
-| `level_roles` | role rewards per level |
-| `giveaways`, `giveaway_entries` | giveaways and participants |
-| `polls`, `poll_votes` | polls and votes |
-| `suggestions`, `suggestion_votes` | suggestions and status |
-| `tickets` | open and closed tickets |
-
-The schema is created at startup; the database file starts empty, migrations are not needed.
-
-## One worked example
-
-`/blackjack 100`:
-
-1. the bet is checked against the server limits (`CASINO_MIN_BET`, `CASINO_MAX_BET`) and taken atomically;
-2. the bot deals two cards each, the dealer's second card is hidden;
-3. buttons "Взять" (hit) and "Хватит" (stand); the dealer draws to 17;
-4. blackjack pays 2.5x, a win 2x, a push returns the bet;
-5. if the player does nothing for 120 seconds the bet is refunded.
-
-## Permissions
-
-The full set:
-
-`Manage Server` (setup), `Manage Roles` (shop, selfrole, autorole), `Kick Members`, `Ban Members`, `Moderate Members`, `Manage Messages`, `Manage Channels`, `Manage Threads`, `Create Private Threads`, `Read Message History`, `Send Messages`, `Embed Links`.
-
-If the bot role is below the member or the shop role, the command answers with a refusal instead of raising.
-
-## Configuration
+## Configuration and layout
 
 <details>
-<summary>.env</summary>
+<summary>Configuration</summary>
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `DISCORD_TOKEN` | — | bot token, required |
-| `DEV_GUILD_ID` | empty | test server id for instant command sync |
-| `DB_PATH` | `data/bot.db` | SQLite file |
-| `PROXY_URL` | empty | HTTP proxy for Discord, e.g. `http://127.0.0.1:10809` where direct connections are blocked |
-| `CURRENCY` | `монеты` | currency name in texts |
-| `CASINO_MIN_BET` | `10` | minimum bet |
-| `CASINO_MAX_BET` | `10000` | maximum bet |
-| `LOG_LEVEL` | `INFO` | logging level |
+- `DISCORD_TOKEN` — bot token, required.
+- `DEV_GUILD_ID` — test server id for instant command sync; empty means global sync.
+- `DB_PATH` — SQLite file, `data/bot.db` by default.
+- `PROXY_URL` — HTTP proxy for Discord, for example `http://127.0.0.1:10809` where direct connections are blocked.
+- `CURRENCY` — currency name in texts; the default is the Russian word for coins.
+- `CASINO_MIN_BET`, `CASINO_MAX_BET` — bet limits, 10 and 10000 by default.
+- `LOG_LEVEL` — `INFO` by default.
 
 </details>
 
@@ -154,7 +96,7 @@ If the bot role is below the member or the shop role, the command answers with a
 - `automod` — automod (status, toggle, set, block), word (add, remove, list)
 - `levels` — rank, levels, level-role, level-role-remove
 - `community` — setup (welcome, goodbye, autorole, logs, modlog, suggestions, show), selfrole
-- `engagement` — poll, giveaway, suggest, suggestion accept, suggestion deny
+- `engagement` — poll, giveaway, suggest, suggestion (accept, deny)
 - `invites` — invites, invites-top, invites-refresh
 - `applications` — form (create, delete, list, panel, pending)
 - `tickets` — ticket
@@ -163,16 +105,19 @@ If the bot role is below the member or the shop role, the command answers with a
 
 </details>
 
+<details>
+<summary>Schema</summary>
+
+Tables: `guilds`, `users`, `shop`, `warnings`, `wallet_log`, `level_roles`, `giveaways`, `giveaway_entries`, `polls`, `poll_votes`, `suggestions`, `suggestion_votes`, `tickets`, `automod`, `automod_words`, `automod_hits`, `invites`, `invite_uses`, `forms`, `applications`.
+
+The schema is created at startup and migrates additively: a database from an older build gets new columns in place (for example `forms.kind`), existing data stays.
+
+</details>
+
 ## Known issues
 
-- The casino uses `random`, not a cryptographic RNG. It plays with virtual coins, it is not gambling.
-- Automoderation is text-based only: it reads message content, so image spam, raids and DM abuse are out of scope, and a determined user can dodge a word filter.
-- Invite tracking needs the bot to keep `Manage Server`: without that permission it cannot read the invite list and reports nothing. Vanity URLs and `Discord`'s own "invite a friend" joins are not attributed.
-- Slash commands only; prefix commands are gone.
-- One process and SQLite: fine for one or two servers, not for thousands.
-- Tickets are private threads; the bot needs a channel where it may create them.
-- The Discord layer: permissions, embeds and buttons are checked by hand. The bot has not been run against a live server in this repository state yet.
-- No music or voice features.
+- When a banned word is written with spaces or look-alike characters, it slips past the filter, and image spam, raids and DM abuse reach the server unseen because only message text is read. Workaround: the mod log and the optional timeout. <!-- bot/automod.py: contains_banned_word -->
+- When an applicant has DMs closed, the accept or deny notice is silently dropped and the applicant never learns the decision; the review channel still shows it. No workaround yet. <!-- bot/cogs/applications.py: Applications.review -->
 
 ## License
 
